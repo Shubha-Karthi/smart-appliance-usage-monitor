@@ -1,0 +1,67 @@
+const int pirPin = 2;
+const int relayPin = 3;
+const int buzzerPin = 4;
+const int currentSensorPin = A0;
+
+const int currentThreshold = 100;
+const unsigned long motionTimeout = 60000; // 1mins
+const unsigned long buzzerTime = 1000;      // 1 sec
+const unsigned long cutoffDelay = 60000;    // 1 min after buzzer
+
+unsigned long motionStart = 0, buzzerStart = 0;
+bool buzzerOn = false, cutoffScheduled = false;
+
+void setup() {
+  pinMode(pirPin, INPUT);
+  pinMode(relayPin, OUTPUT);
+  pinMode(buzzerPin, OUTPUT);
+  digitalWrite(relayPin, LOW); // Appliance ON initially
+}
+
+void loop() {
+  int motion = digitalRead(pirPin);
+  int current = analogRead(currentSensorPin);
+
+  if (current < currentThreshold) {
+    digitalWrite(relayPin, LOW); // Appliance OFF
+    resetState();
+    return;
+  }
+
+  if (motion == LOW) { // No motion
+    if (motionStart == 0) motionStart = millis();
+
+    if (!buzzerOn && millis() - motionStart > motionTimeout) {
+      digitalWrite(buzzerPin, HIGH);
+      buzzerStart = millis();
+      buzzerOn = true;
+    }
+
+    if (buzzerOn && millis() - buzzerStart > buzzerTime) {
+      digitalWrite(buzzerPin, LOW);
+      if (!cutoffScheduled) {
+        buzzerStart = millis();
+        cutoffScheduled = true;
+      }
+    }
+
+    if (cutoffScheduled && millis() - buzzerStart > cutoffDelay)
+      digitalWrite(relayPin, HIGH); // Appliance OFF
+    else
+      digitalWrite(relayPin, LOW);  // Appliance ON
+
+  } else { // Motion detected
+    digitalWrite(relayPin, LOW); // Keep appliance ON
+    digitalWrite(buzzerPin, LOW);
+    resetState();
+  }
+
+  delay(200);
+}
+
+void resetState() {
+  motionStart = 0;
+  buzzerStart = 0;
+  buzzerOn = false;
+  cutoffScheduled = false;
+}
